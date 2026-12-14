@@ -70,6 +70,10 @@
   <div class="row"><input id="ihostHost" placeholder="ihost.local">
   <button class="primary" id="getToken" style="flex:none">Pegar token</button></div>
   <p id="tokenMsg"></p>
+  <h3>Cômodos e botões</h3>
+  <p style="color:#94a3b8;font-size:14px">Renomeie, adicione ou remova cômodos e pontos de luz. Depois ligue cada botão ao relé abaixo e salve tudo junto.</p>
+  <div id="roomsEditor"></div>
+  <button class="ghost" id="addRoom" style="margin-top:8px">+ Adicionar cômodo</button>
   <h3>Botões → relés</h3>
   <div id="mapping"></div>
   <p id="saveMsg"></p>
@@ -146,6 +150,7 @@ async function openConfig() {
   configCache = await api('/api/config');
   $('ihostHost').value = configCache.ihostHost;
   $('tokenMsg').innerHTML = configCache.hasToken ? '<span class="okmsg">✅ Token já salvo. Só pegue de novo se trocar o iHost.</span>' : '';
+  renderRoomsEditor();
   await loadDevices();
   $('config').showModal();
 }
@@ -168,6 +173,44 @@ async function loadDevices() {
     }).join('')}`).join('') +
     (devices.length ? '' : '<p class="err">Nenhum relé encontrado ainda. Pegue o token primeiro e confira se os relés estão pareados no iHost.</p>');
 }
+
+function renderRoomsEditor() {
+  $('roomsEditor').innerHTML = configCache.rooms.map((room, ri) => `
+    <div style="border:1px solid #334155;border-radius:14px;padding:12px;margin:10px 0">
+      <div class="row">
+        <input data-room-name="${ri}" value="${esc(room.name)}" placeholder="Nome do cômodo">
+        <button class="ghost" data-del-room="${ri}" style="flex:none">Excluir cômodo</button>
+      </div>
+      ${room.lights.map((l, li) => `
+        <div class="row" style="margin-top:8px">
+          <input data-light-name="${ri}:${li}" value="${esc(l.name)}" placeholder="Nome do ponto de luz">
+          <button class="ghost" data-del-light="${ri}:${li}" style="flex:none">✕</button>
+        </div>`).join('')}
+      <button class="ghost" data-add-light="${ri}" style="margin-top:8px">+ Ponto de luz</button>
+    </div>`).join('');
+  const syncNames = () => {
+    document.querySelectorAll('[data-room-name]').forEach(i => configCache.rooms[+i.dataset.roomName].name = i.value);
+    document.querySelectorAll('[data-light-name]').forEach(i => {
+      const [ri, li] = i.dataset.lightName.split(':').map(Number);
+      configCache.rooms[ri].lights[li].name = i.value;
+    });
+  };
+  document.querySelectorAll('[data-room-name],[data-light-name]').forEach(i => i.onchange = () => { syncNames(); loadDevices(); });
+  document.querySelectorAll('[data-del-room]').forEach(b => b.onclick = () => {
+    syncNames(); configCache.rooms.splice(+b.dataset.delRoom, 1); renderRoomsEditor(); loadDevices(); });
+  document.querySelectorAll('[data-del-light]').forEach(b => b.onclick = () => {
+    syncNames(); const [ri, li] = b.dataset.delLight.split(':').map(Number);
+    configCache.rooms[ri].lights.splice(li, 1); renderRoomsEditor(); loadDevices(); });
+  document.querySelectorAll('[data-add-light]').forEach(b => b.onclick = () => {
+    syncNames(); const ri = +b.dataset.addLight;
+    configCache.rooms[ri].lights.push({ id: 'luz-' + Date.now(), name: 'Nova luz' });
+    renderRoomsEditor(); loadDevices(); });
+}
+$('addRoom').onclick = () => {
+  configCache.rooms.push({ id: 'comodo-' + Date.now(), name: 'Novo cômodo', icon: '💡',
+    lights: [{ id: 'luz-' + Date.now(), name: 'Luz principal' }] });
+  renderRoomsEditor(); loadDevices();
+};
 $('getToken').onclick = async () => {
   $('tokenMsg').innerHTML = 'Pedindo token ao iHost… aperte o botão físico dele / confirme o aviso na tela do iHost.';
   try {
@@ -185,7 +228,12 @@ $('saveConfig').onclick = async () => {
     mapping[sel.dataset.map] = { serial, channel };
   });
   try {
-    await api('/api/config', { method: 'POST', body: JSON.stringify({ ihostHost: $('ihostHost').value, mapping }) });
+    document.querySelectorAll('[data-room-name]').forEach(i => configCache.rooms[+i.dataset.roomName].name = i.value);
+    document.querySelectorAll('[data-light-name]').forEach(i => {
+      const [ri, li] = i.dataset.lightName.split(':').map(Number);
+      configCache.rooms[ri].lights[li].name = i.value;
+    });
+    await api('/api/config', { method: 'POST', body: JSON.stringify({ ihostHost: $('ihostHost').value, mapping, rooms: configCache.rooms }) });
     $('saveMsg').innerHTML = '<span class="okmsg">✅ Salvo! Fecha aqui e testa acender uma luz.</span>';
     refresh();
   } catch (e) { $('saveMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; }
