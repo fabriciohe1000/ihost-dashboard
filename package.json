@@ -1,0 +1,3 @@
+{ "name": "ihost-dashboard", "version": "1.0.0", "private": true,
+  "description": "Dashboard de iluminação por cômodos para Sonoff iHost (eWeLink Cube API)",
+  "scripts": { "start": "node server.js" } }
