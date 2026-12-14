@@ -42,6 +42,22 @@
   .err{color:#fca5a5;font-size:14px;white-space:pre-wrap}
   .okmsg{color:#86efac;font-size:14px}
   h3{margin:20px 0 6px}
+  .viewtoggle{display:flex;gap:8px;margin-bottom:14px}
+  .viewtoggle button{flex:1;background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:12px;padding:12px;font-weight:700;min-height:48px}
+  .viewtoggle button.active{background:#f59e0b;color:#1c1207;border-color:#f59e0b}
+  .plan-wrap{background:#0f172a;border:1px solid #1e293b;border-radius:18px;padding:10px;margin-bottom:16px}
+  .plan-room{fill:#16233c;stroke:#3b4d6b;stroke-width:3;rx:10}
+  .plan-room.lit{fill:#3a2c10;stroke:#f59e0b}
+  .plan-label{fill:#e2e8f0;font-size:21px;font-weight:700}
+  .plan-sub{fill:#94a3b8;font-size:15px}
+  .plan-furniture{font-size:34px;opacity:.55}
+  .plan-light{cursor:pointer}
+  .plan-light circle.core{fill:#475569;stroke:#94a3b8;stroke-width:2}
+  .plan-light text{fill:#cbd5e1;font-size:14px;font-weight:600;text-anchor:middle}
+  .plan-light.on circle.core{fill:#fbbf24;stroke:#fde68a}
+  .plan-light.on circle.glow{fill:rgba(251,191,36,.28)}
+  .plan-light.on text{fill:#fde68a}
+  .plan-light.unmapped{opacity:.35;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -58,7 +74,12 @@
     <button class="scene" data-scene="all-off">🌙 Apagar tudo</button>
     <button class="scene" data-scene="night">🛏️ Boa noite (só hall)</button>
   </div>
-  <div class="grid" id="rooms"></div>
+  <div class="viewtoggle">
+    <button id="viewPlan" class="active">🏠 Planta da casa</button>
+    <button id="viewCards">▦ Cômodos</button>
+  </div>
+  <div class="plan-wrap" id="planWrap"></div>
+  <div class="grid" id="rooms" style="display:none"></div>
 </main>
 
 <dialog id="config">
@@ -113,7 +134,8 @@ async function refresh() {
             <small>${!l.mapped ? 'não ligado' : l.online === false ? 'offline' : l.state === 'on' ? 'acesa' : 'apagada'}</small>
           </button>`).join('')}</div></section>`;
     }).join('');
-    document.querySelectorAll('[data-light]').forEach(b => b.onclick = () => toggle(b.dataset.light));
+    document.querySelectorAll('#rooms [data-light]').forEach(b => b.onclick = () => toggle(b.dataset.light));
+    renderPlan();
   } catch (e) {
     $('statusText').textContent = 'sem conexão com o dashboard';
   }
@@ -238,6 +260,60 @@ $('saveConfig').onclick = async () => {
     refresh();
   } catch (e) { $('saveMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; }
 };
+
+/* ---------- planta vista de cima ---------- */
+const PLAN = { /* x, y, largura, altura no desenho 1000x540 */
+  quarto1:  { x: 15,  y: 15,  w: 305, h: 295, furn: '🛏️', fx: .5,  fy: .62 },
+  closet:   { x: 15,  y: 320, w: 145, h: 205, furn: '👔', fx: .5,  fy: .68 },
+  banheiro1:{ x: 170, y: 320, w: 150, h: 205, furn: '🚿', fx: .5,  fy: .68 },
+  hall:     { x: 330, y: 15,  w: 135, h: 510, furn: '🚪', fx: .5,  fy: .9 },
+  quarto2:  { x: 475, y: 15,  w: 245, h: 245, furn: '🛏️', fx: .5,  fy: .66 },
+  banheiro2:{ x: 475, y: 270, w: 245, h: 255, furn: '🚿', fx: .5,  fy: .7 },
+  quarto3:  { x: 730, y: 15,  w: 255, h: 245, furn: '🛏️', fx: .5,  fy: .66 },
+  banheiro3:{ x: 730, y: 270, w: 255, h: 255, furn: '🚿', fx: .5,  fy: .7 },
+};
+const LIGHT_POS = { /* posição dentro do cômodo (fração) */
+  'q1-principal': [.5, .32], 'q1-sanca': [.18, .16], 'q1-spot': [.82, .16], 'q1-pendente': [.82, .45],
+  'closet-1': [.25, .3], 'closet-2': [.55, .3], 'closet-3': [.82, .3],
+  'b1-1': [.25, .28], 'b1-2': [.55, .28], 'b1-3': [.82, .28], 'b1-4': [.5, .48],
+  'q2-central': [.5, .35], 'q2-cortina': [.85, .18],
+  'b2-1': [.2, .3], 'b2-2': [.42, .3], 'b2-3': [.64, .3], 'b2-4': [.86, .3],
+  'q3-central': [.5, .35], 'q3-cortina': [.85, .18],
+  'b3-1': [.2, .3], 'b3-2': [.42, .3], 'b3-3': [.64, .3], 'b3-4': [.86, .3],
+  'hall-corredor': [.5, .3], 'hall-spots': [.5, .58],
+};
+function renderPlan() {
+  const rooms = state.rooms.filter(r => PLAN[r.id]);
+  const extra = state.rooms.filter(r => !PLAN[r.id]);
+  const svgRooms = rooms.map(room => {
+    const g = PLAN[room.id];
+    const anyOn = room.lights.some(l => l.state === 'on');
+    const lights = room.lights.map((l, i) => {
+      const pos = LIGHT_POS[l.id] || [0.2 + 0.2 * (i % 4), 0.3 + 0.25 * Math.floor(i / 4)];
+      const cx = g.x + pos[0] * g.w, cy = g.y + pos[1] * g.h;
+      return `<g class="plan-light ${l.state === 'on' ? 'on' : ''} ${l.mapped ? '' : 'unmapped'}" data-light="${l.id}">
+        <circle class="glow" cx="${cx}" cy="${cy}" r="34" fill="transparent"></circle>
+        <circle class="core" cx="${cx}" cy="${cy}" r="13"></circle>
+        <text x="${cx}" y="${cy + 34}">${esc(l.name)}</text></g>`;
+    }).join('');
+    return `<rect class="plan-room ${anyOn ? 'lit' : ''}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"></rect>
+      <text class="plan-label" x="${g.x + 14}" y="${g.y + 30}">${esc(room.name)}</text>
+      <text class="plan-furniture" x="${g.x + g.fx * g.w - 17}" y="${g.y + g.fy * g.h}">${g.furn}</text>
+      ${lights}`;
+  }).join('');
+  $('planWrap').innerHTML = `<svg viewBox="0 0 1000 540" style="width:100%;height:auto;display:block" role="img" aria-label="Planta da parte de cima da casa">
+    ${svgRooms}</svg>
+    <div style="color:#94a3b8;font-size:13px;padding:4px 6px">Toque numa luz da planta para acender ou apagar.${extra.length ? ' Cômodos novos aparecem na aba Cômodos.' : ''}</div>`;
+  document.querySelectorAll('.plan-light[data-light]').forEach(el => {
+    el.onclick = () => { const l = state.rooms.flatMap(r => r.lights).find(x => x.id === el.dataset.light);
+      if (l && l.mapped) toggle(l.id); };
+  });
+}
+$('viewPlan').onclick = () => { $('planWrap').style.display = ''; $('rooms').style.display = 'none';
+  $('viewPlan').classList.add('active'); $('viewCards').classList.remove('active'); };
+$('viewCards').onclick = () => { $('planWrap').style.display = 'none'; $('rooms').style.display = '';
+  $('viewCards').classList.add('active'); $('viewPlan').classList.remove('active'); };
+
 refresh();
 setInterval(() => { if (!$('config').open) refresh(); }, 4000);
 </script>
