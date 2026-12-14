@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Iluminação — Casa</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:#0b1220;color:#f1f5f9;-webkit-tap-highlight-color:transparent}
+  header{position:sticky;top:0;background:rgba(11,18,32,.92);backdrop-filter:blur(8px);
+    padding:16px 18px;display:flex;align-items:center;gap:12px;z-index:5;border-bottom:1px solid #1e293b}
+  header h1{font-size:20px;margin:0} .spacer{flex:1}
+  .status{font-size:13px;color:#94a3b8} .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-right:6px}
+  .dot.ok{background:#22c55e}
+  main{padding:16px;max-width:1100px;margin:0 auto}
+  .scenes{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  button{font:inherit;cursor:pointer}
+  .scene{background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:999px;padding:11px 18px;font-weight:600;min-height:46px}
+  .scene:active{background:#f59e0b;color:#1c1207}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .room{background:#111c30;border:1px solid #1e293b;border-radius:18px;padding:16px}
+  .room h2{margin:0 0 4px;font-size:17px} .room .count{color:#94a3b8;font-size:13px;margin-bottom:12px}
+  .lights{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .light{border:1px solid #334155;background:#0f172a;color:#cbd5e1;border-radius:14px;padding:16px 10px;
+    font-weight:600;font-size:15px;min-height:74px;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:center}
+  .light .ico{font-size:24px;filter:grayscale(1);opacity:.45}
+  .light.on{background:linear-gradient(160deg,#fbbf24,#f59e0b);color:#1c1207;border-color:#f59e0b}
+  .light.on .ico{filter:none;opacity:1}
+  .light small{font-weight:500;opacity:.75;font-size:12px}
+  .light:disabled{opacity:.45;cursor:not-allowed}
+  .banner{background:#451a03;border:1px solid #92400e;color:#fed7aa;border-radius:14px;padding:14px 16px;margin-bottom:16px}
+  .banner button{background:#f59e0b;border:0;border-radius:10px;padding:10px 16px;font-weight:700;margin-top:10px}
+  dialog{background:#111c30;color:#f1f5f9;border:1px solid #334155;border-radius:18px;max-width:min(680px,94vw);width:680px;max-height:92dvh;overflow:auto}
+  dialog::backdrop{background:rgba(0,0,0,.7)}
+  label{display:block;font-size:13px;color:#94a3b8;margin:12px 0 5px}
+  input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#f1f5f9;font-size:16px}
+  .row{display:flex;gap:10px;align-items:center} .row>*{flex:1}
+  .primary{background:#f59e0b;color:#1c1207;border:0;border-radius:12px;padding:13px 18px;font-weight:800;min-height:48px}
+  .ghost{background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:12px;padding:13px 18px;font-weight:600;min-height:48px}
+  .map-row{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;align-items:center;margin:8px 0}
+  .map-row span{font-size:14px}
+  .err{color:#fca5a5;font-size:14px;white-space:pre-wrap}
+  .okmsg{color:#86efac;font-size:14px}
+  h3{margin:20px 0 6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>💡 Iluminação</h1>
+  <div class="spacer"></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">conectando…</span></div>
+  <button class="scene" id="openConfig">⚙️ Configurar</button>
+</header>
+<main>
+  <div id="banner"></div>
+  <div class="scenes">
+    <button class="scene" data-scene="all-on">☀️ Acender tudo</button>
+    <button class="scene" data-scene="all-off">🌙 Apagar tudo</button>
+    <button class="scene" data-scene="night">🛏️ Boa noite (só hall)</button>
+  </div>
+  <div class="grid" id="rooms"></div>
+</main>
+
+<dialog id="config">
+  <h2 style="margin-top:0">⚙️ Ligar ao iHost</h2>
+  <p style="color:#94a3b8">1) Confira o endereço do iHost na rede da casa.<br>
+  2) Aperte o <b>botão físico do iHost</b> e, logo em seguida, toque em “Pegar token” (ou confirme o aviso que aparece na tela do iHost).<br>
+  3) Ligue cada botão do dashboard ao relé/canal certo e salve.</p>
+  <label>Endereço do iHost (IP ou ihost.local)</label>
+  <div class="row"><input id="ihostHost" placeholder="ihost.local">
+  <button class="primary" id="getToken" style="flex:none">Pegar token</button></div>
+  <p id="tokenMsg"></p>
+  <h3>Botões → relés</h3>
+  <div id="mapping"></div>
+  <p id="saveMsg"></p>
+  <div class="row" style="margin-top:16px">
+    <button class="ghost" id="closeConfig">Fechar</button>
+    <button class="primary" id="saveConfig">Salvar ligações</button>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null, devices = [], configCache = null;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+  return data;
+}
+async function refresh() {
+  try {
+    state = await api('/api/state');
+    $('dot').className = 'dot' + (state.connected ? ' ok' : '');
+    const on = state.rooms.flatMap(r => r.lights).filter(l => l.state === 'on').length;
+    const total = state.rooms.flatMap(r => r.lights).length;
+    $('statusText').textContent = state.connected ? `${on} de ${total} acesas` : 'não conectado ao iHost';
+    $('banner').innerHTML = state.connected ? '' :
+      `<div class="banner">⚠️ O dashboard ainda não está ligado aos relés do iHost${state.error ? ' (' + esc(state.error) + ')' : ''}.<br>
+       <button onclick="openConfig()">Configurar agora</button></div>`;
+    $('rooms').innerHTML = state.rooms.map(room => {
+      const onCount = room.lights.filter(l => l.state === 'on').length;
+      return `<section class="room"><h2>${room.icon} ${esc(room.name)}</h2>
+        <div class="count">${onCount} de ${room.lights.length} acesa(s)</div>
+        <div class="lights">${room.lights.map(l => `
+          <button class="light ${l.state === 'on' ? 'on' : ''}" data-light="${l.id}" ${l.mapped ? '' : 'disabled'}>
+            <span class="ico">💡</span>${esc(l.name)}
+            <small>${!l.mapped ? 'não ligado' : l.online === false ? 'offline' : l.state === 'on' ? 'acesa' : 'apagada'}</small>
+          </button>`).join('')}</div></section>`;
+    }).join('');
+    document.querySelectorAll('[data-light]').forEach(b => b.onclick = () => toggle(b.dataset.light));
+  } catch (e) {
+    $('statusText').textContent = 'sem conexão com o dashboard';
+  }
+}
+async function toggle(lightId) {
+  const light = state.rooms.flatMap(r => r.lights).find(l => l.id === lightId);
+  const next = light.state === 'on' ? 'off' : 'on';
+  light.state = next; refreshPaintOnly();
+  try { await api('/api/toggle', { method: 'POST', body: JSON.stringify({ lightId, state: next }) }); }
+  catch (e) { alert(e.message); }
+  setTimeout(refresh, 600);
+}
+function refreshPaintOnly() { /* redesenha sem buscar de novo */
+  document.querySelectorAll('[data-light]').forEach(b => {
+    const l = state.rooms.flatMap(r => r.lights).find(x => x.id === b.dataset.light);
+    b.classList.toggle('on', l.state === 'on');
+  });
+}
+document.querySelectorAll('[data-scene]').forEach(b => b.onclick = async () => {
+  const lights = state.rooms.flatMap(r => r.lights.map(l => ({ ...l, roomId: r.id }))).filter(l => l.mapped);
+  for (const l of lights) {
+    const target = b.dataset.scene === 'all-on' ? 'on'
+      : b.dataset.scene === 'all-off' ? 'off'
+      : (l.roomId === 'hall' && l.id === 'hall-corredor') ? 'on' : 'off';
+    if (l.state !== target) {
+      try { await api('/api/toggle', { method: 'POST', body: JSON.stringify({ lightId: l.id, state: target }) }); } catch {}
+    }
+  }
+  setTimeout(refresh, 800);
+});
+
+/* ---------- configuração ---------- */
+async function openConfig() {
+  configCache = await api('/api/config');
+  $('ihostHost').value = configCache.ihostHost;
+  $('tokenMsg').innerHTML = configCache.hasToken ? '<span class="okmsg">✅ Token já salvo. Só pegue de novo se trocar o iHost.</span>' : '';
+  await loadDevices();
+  $('config').showModal();
+}
+window.openConfig = openConfig;
+$('openConfig').onclick = openConfig;
+$('closeConfig').onclick = () => $('config').close();
+async function loadDevices() {
+  try { devices = (await api('/api/devices')).devices; }
+  catch { devices = []; }
+  const options = ['<option value="">— não ligado —</option>'];
+  for (const d of devices) for (const ch of d.channels)
+    options.push(`<option value="${esc(d.serial)}|${esc(ch)}">${esc(d.name)} — canal ${esc(ch)}${d.online ? '' : ' (offline)'}</option>`);
+  $('mapping').innerHTML = configCache.rooms.map(room => `
+    <h3>${room.icon} ${esc(room.name)}</h3>
+    ${room.lights.map(l => {
+      const m = configCache.mapping[l.id];
+      const val = m ? `${m.serial}|${m.channel}` : '';
+      return `<div class="map-row"><span>${esc(l.name)}</span>
+        <select data-map="${l.id}">${options.join('').replace(`value="${esc(val)}"`, `value="${esc(val)}" selected`)}</select></div>`;
+    }).join('')}`).join('') +
+    (devices.length ? '' : '<p class="err">Nenhum relé encontrado ainda. Pegue o token primeiro e confira se os relés estão pareados no iHost.</p>');
+}
+$('getToken').onclick = async () => {
+  $('tokenMsg').innerHTML = 'Pedindo token ao iHost… aperte o botão físico dele / confirme o aviso na tela do iHost.';
+  try {
+    await api('/api/token', { method: 'POST', body: JSON.stringify({ ihostHost: $('ihostHost').value }) });
+    $('tokenMsg').innerHTML = '<span class="okmsg">✅ Conectado! Agora ligue cada botão ao relé certo abaixo.</span>';
+    configCache = await api('/api/config');
+    await loadDevices(); refresh();
+  } catch (e) { $('tokenMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; }
+};
+$('saveConfig').onclick = async () => {
+  const mapping = {};
+  document.querySelectorAll('[data-map]').forEach(sel => {
+    if (!sel.value) return;
+    const [serial, channel] = sel.value.split('|');
+    mapping[sel.dataset.map] = { serial, channel };
+  });
+  try {
+    await api('/api/config', { method: 'POST', body: JSON.stringify({ ihostHost: $('ihostHost').value, mapping }) });
+    $('saveMsg').innerHTML = '<span class="okmsg">✅ Salvo! Fecha aqui e testa acender uma luz.</span>';
+    refresh();
+  } catch (e) { $('saveMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; }
+};
+refresh();
+setInterval(() => { if (!$('config').open) refresh(); }, 4000);
+</script>
+</body>
+</html>
