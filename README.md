@@ -14,3 +14,13 @@ Open API v2 (rede local, sem nuvem).
    **Pegar token**, ligue cada botão ao relé/canal certo e salve.
 
 A configuração (token + ligações) fica em `/data/config.json` no volume.
+
+## Foto de cada cômodo (opcional)
+Em **Configurar → Cômodos e botões**, cada cômodo tem **📸 Foto do cômodo**:
+escolha a foto no celular e ela é reduzida e enviada na hora. A foto preenche
+o cômodo **direto na planta** (com os pontos de luz tocáveis por cima) e
+também aparece no cartão do cômodo (aba **Cômodos**), clareando conforme as
+luzes acendem. Cômodos iguais (ex.: quartos/banheiros das crianças): envie a
+mesma foto em cada um. Sem foto, o cômodo continua no cenário mobiliado.
+As fotos ficam em `/data/photos/` **só dentro do iHost** — nunca entram no
+código/imagem públicos. Dá para trocar ou remover na mesma tela.
