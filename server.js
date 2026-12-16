@@ -5,7 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = Number(process.env.PORT || 8321);
+const PORT = Number(process.env.PORT || 8099);
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 const PHOTOS_DIR = path.join(DATA_DIR, 'photos'); /* fotos dos cômodos: ficam só no iHost, nunca no código público */
